@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Smart Logger</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Kanit', sans-serif; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .selected-date { background-color: #4F46E5; color: white; border-radius: 50%; }
+        .has-data { border-bottom: 3px solid #10B981; } /* ขีดเขียวใต้เลขวันที่ที่มีข้อมูล */
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen pb-24"> 
+
+    <nav class="bg-indigo-700 p-4 text-white shadow-xl sticky top-0 z-50">
+        <div class="container mx-auto flex flex-col md:flex-row justify-between items-center">
+            <div class="flex items-center gap-2 mb-2 md:mb-0">
+                <span class="text-2xl">🌡️</span>
+                <div>
+                    <h1 class="text-lg font-bold leading-tight">SMART MONITOR</h1>
+                    <div id="status-badge" class="text-xs bg-red-500 px-2 py-0.5 rounded inline-block">Connecting...</div>
+                </div>
+            </div>
+            <div class="text-right">
+                <div id="clock-time" class="text-3xl font-bold font-mono tracking-widest">00:00:00</div>
+                <div id="clock-date" class="text-sm opacity-80">Loading Date...</div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto px-4 py-6">
+
+        <div id="view-dashboard" class="fade-in space-y-6">
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white p-6 rounded-3xl shadow-sm border-l-8 border-orange-500 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 p-4 opacity-10">
+                        <svg class="w-24 h-24" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1.323l3.954 1.582 1.699-3.177a1 1 0 111.827.836L16.744 6.94l1.624 3.791A6.997 6.997 0 0110 22a6.997 6.997 0 01-8.368-11.268l1.624-3.792L1.52 3.664a1 1 0 111.827-.836L5.047 6.005 9 4.323V3a1 1 0 011-1z" clip-rule="evenodd" /></svg>
+                    </div>
+                    <p class="text-gray-500 font-medium text-sm uppercase">Temperature</p>
+                    <div class="flex items-baseline mt-2">
+                        <span id="temp-value" class="text-6xl font-bold text-slate-800">--</span>
+                        <span class="text-xl ml-2 text-gray-500">°C</span>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-3xl shadow-sm border-l-8 border-blue-500 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 p-4 opacity-10">
+                        <svg class="w-24 h-24" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clip-rule="evenodd" /></svg>
+                    </div>
+                    <p class="text-gray-500 font-medium text-sm uppercase">Humidity</p>
+                    <div class="flex items-baseline mt-2">
+                        <span id="humid-value" class="text-6xl font-bold text-slate-800">--</span>
+                        <span class="text-xl ml-2 text-gray-500">%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-green-50 border border-green-200 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between shadow-sm gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="bg-green-100 p-2 rounded-full text-green-600">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                    </div>
+                    <div class="text-center md:text-left">
+                        <h4 class="font-bold text-gray-700">Google Sheets Logger</h4>
+                        <p class="text-xs text-gray-500">ระบบกำลังบันทึกข้อมูลอัตโนมัติ (ทุก 1 นาที)</p>
+                    </div>
+                </div>
+                <a href="https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID_HERE" target="_blank" class="w-full md:w-auto text-center bg-green-600 hover:bg-green-700 text-white text-sm font-medium py-2 px-6 rounded-lg transition shadow-md flex items-center justify-center gap-2">
+                    <span>เปิดดูตาราง</span>
+                    <span>📄</span>
+                </a>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
+                    <h3 class="font-bold text-gray-700 mb-4 flex items-center gap-2">⚙️ ตั้งค่าแจ้งเตือน</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="text-xs text-gray-500">แจ้งเตือนเมื่ออุณหภูมิเกิน (°C)</label>
+                            <input type="number" id="temp-limit" value="35" class="w-full bg-gray-50 p-2 rounded border focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-500">แจ้งเตือนเมื่อความชื้นเกิน (%)</label>
+                            <input type="number" id="humid-limit" value="80" class="w-full bg-gray-50 p-2 rounded border focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-gray-200 flex flex-col h-64">
+                    <div class="p-3 border-b bg-gray-50 rounded-t-2xl flex justify-between items-center">
+                        <h3 class="font-bold text-gray-700 text-sm">🔔 ประวัติแจ้งเตือน (ล่าสุด)</h3>
+                        <button onclick="clearLogs()" class="text-xs text-red-500 hover:underline">ล้างค่า</button>
+                    </div>
+                    <div id="alert-log" class="p-3 overflow-y-auto flex-grow space-y-2 text-sm">
+                        <p class="text-center text-gray-400 mt-10">ปกติ</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-history" class="hidden fade-in">
+            <div class="bg-white rounded-3xl shadow-lg p-6 max-w-lg mx-auto">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-xl font-bold text-gray-800">📅 ปฏิทินบันทึกข้อมูล</h2>
+                    <div class="text-sm text-gray-500" id="current-month-display"></div>
+                </div>
+
+                <div class="grid grid-cols-7 gap-2 mb-6 text-center text-sm" id="calendar-grid"></div>
+
+                <hr class="my-4 border-gray-100">
+
+                <div>
+                    <h3 class="text-lg font-semibold text-indigo-700 mb-2" id="selected-date-label">เลือกวันที่เพื่อดูข้อมูล</h3>
+                    <div class="overflow-hidden rounded-xl border border-gray-200">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-gray-50 text-gray-500 font-medium">
+                                <tr>
+                                    <th class="p-3">ช่วงเวลา</th>
+                                    <th class="p-3">อุณหภูมิ</th>
+                                    <th class="p-3">ความชื้น</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-table-body" class="divide-y divide-gray-100 bg-white">
+                                <tr><td colspan="3" class="p-4 text-center text-gray-400">ไม่มีข้อมูลสำหรับวันนี้</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 mt-6">
+                    <h3 class="font-bold text-gray-700 mb-3 text-sm flex items-center gap-2">
+                        📝 บันทึกข้อมูลด้วยตัวเอง (ณ เวลานี้)
+                    </h3>
+                    <div class="flex gap-2 mb-3">
+                        <div class="w-1/2">
+                            <label class="text-xs text-gray-500 ml-1">อุณหภูมิ (°C)</label>
+                            <input type="number" id="manual-temp" placeholder="เช่น 25.5" class="w-full p-2 rounded border text-center focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                        <div class="w-1/2">
+                            <label class="text-xs text-gray-500 ml-1">ความชื้น (%)</label>
+                            <input type="number" id="manual-humid" placeholder="เช่น 60.0" class="w-full p-2 rounded border text-center focus:ring-2 focus:ring-indigo-500 outline-none">
+                        </div>
+                    </div>
+                    <button onclick="saveManualData()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded shadow transition flex justify-center gap-2">
+                        <span>บันทึกลง Google Sheets</span>
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+    <div class="fixed bottom-0 left-0 w-full bg-white border-t border-gray-200 shadow-lg pb-safe">
+        <div class="flex justify-around items-center h-16">
+            <button onclick="switchTab('dashboard')" id="btn-dashboard" class="flex flex-col items-center justify-center w-full h-full text-indigo-600">
+                <span class="text-2xl">📊</span>
+                <span class="text-xs font-medium">Monitor</span>
+            </button>
+            <button onclick="switchTab('history')" id="btn-history" class="flex flex-col items-center justify-center w-full h-full text-gray-400 hover:text-indigo-600">
+                <span class="text-2xl">📅</span>
+                <span class="text-xs font-medium">History</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CONFIGURATION ---
+        const broker = 'wss://test.mosquitto.org:8081';
+        const topic = 'apiluck063/status';
+        
+        // ** ลิงก์ Google Apps Script ของคุณ **
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbxFKT9wUKk2dI3FH2vzoE71dmIVl_fX28nQiA58qbkLE7RpRaoXa7gyTOs_ZGHBT2SeGA/exec";
+
+        let currentTemp = 0;
+        let currentHumid = 0;
+        
+        const autoSaveTimes = ["08:00", "12:00", "16:00"]; 
+        let lastAutoSave = "";
+
+        // --- 2. MQTT CONNECTION ---
+        const client = mqtt.connect(broker);
+        const statusBadge = document.getElementById('status-badge');
+
+        client.on('connect', () => {
+            statusBadge.innerText = 'Online';
+            statusBadge.className = 'text-xs bg-green-500 px-2 py-0.5 rounded inline-block text-white';
+            client.subscribe(topic);
+        });
+
+        client.on('message', (topic, message) => {
+            try {
+                const data = JSON.parse(message.toString());
+                currentTemp = data.temp;
+                currentHumid = data.humid;
+
+                document.getElementById('temp-value').innerText = currentTemp.toFixed(1);
+                document.getElementById('humid-value').innerText = currentHumid.toFixed(1);
+
+                checkAlerts(currentTemp, currentHumid);
+            } catch (e) { console.error("Data Error", e); }
+        });
+
+        // --- 3. ALERT SYSTEM ---
+        function checkAlerts(t, h) {
+            const tLimit = parseFloat(document.getElementById('temp-limit').value);
+            const hLimit = parseFloat(document.getElementById('humid-limit').value);
+            if (t > tLimit) addAlert(`อุณหภูมิสูง (${t}°C)`, 'temp');
+            if (h > hLimit) addAlert(`ความชื้นสูง (${h}%)`, 'humid');
+        }
+
+        function addAlert(msg, type) {
+            const log = document.getElementById('alert-log');
+            if(log.innerText.includes('ปกติ')) log.innerHTML = '';
+            
+            const now = new Date();
+            const timeStr = now.toLocaleString('th-TH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+            const color = type === 'temp' ? 'text-orange-600' : 'text-blue-600';
+            
+            log.innerHTML = `<div class="border-b border-gray-100 py-2 ${color} text-xs"><b>[${timeStr}]</b> : ${msg}</div>` + log.innerHTML;
+        }
+
+        function clearLogs() { document.getElementById('alert-log').innerHTML = '<p class="text-center text-gray-400 mt-10">ปกติ</p>'; }
+
+        // --- 4. CLOCK & AUTO SAVE SYSTEM ---
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock-time').innerText = now.toLocaleTimeString('th-TH', { hour12: false });
+            document.getElementById('clock-date').innerText = now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+            const currentTimeStr = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false }); 
+            
+            if (autoSaveTimes.includes(currentTimeStr) && lastAutoSave !== currentTimeStr) {
+                if(currentTemp !== 0) { 
+                    saveDataToStorage(currentTimeStr, currentTemp, currentHumid);
+                    lastAutoSave = currentTimeStr;
+                    console.log("Auto Saved at " + currentTimeStr);
+                }
+            }
+        }
+        setInterval(updateClock, 1000);
+
+        // --- 5. DATA STORAGE & MANUAL SAVE ---
+        
+        function saveManualData() {
+            const t = parseFloat(document.getElementById('manual-temp').value);
+            const h = parseFloat(document.getElementById('manual-humid').value);
+
+            if (isNaN(t) || isNaN(h)) {
+                alert("กรุณากรอกตัวเลขให้ครบถ้วน");
+                return;
+            }
+
+            // ส่งเข้า Google Sheets
+            const url = `${GAS_URL}?temp=${t}&humid=${h}`;
+            fetch(url, { mode: 'no-cors' })
+                .then(() => { console.log("Request sent to Google Sheets"); })
+                .catch(err => console.error("Sheet Error:", err));
+
+            // บันทึกลงปฏิทินทันที
+            const now = new Date();
+            const timeSlot = now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
+            saveDataToStorage(timeSlot, t, h);
+
+            alert(`บันทึกข้อมูลเรียบร้อย!\n(ส่ง Google Sheets และบันทึกลงปฏิทินแล้ว)`);
+            
+            document.getElementById('manual-temp').value = '';
+            document.getElementById('manual-humid').value = '';
+        }
+
+        // --- [แก้ไข] ใช้เวลาเครื่อง (Local Time) แทนเวลาโลก (UTC) เพื่อแก้ปัญหาวันที่เพี้ยน ---
+        function getStorageKey(dateObj) {
+            const year = dateObj.getFullYear();
+            const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const day = String(dateObj.getDate()).padStart(2, '0');
+            return "logger_" + year + "-" + month + "-" + day;
+        }
+
+        function saveDataToStorage(slotName, t, h) {
+            const todayKey = getStorageKey(new Date());
+            let dayData = JSON.parse(localStorage.getItem(todayKey)) || {};
+            
+            const tempToSave = (t !== undefined) ? t : currentTemp;
+            const humidToSave = (h !== undefined) ? h : currentHumid;
+
+            dayData[slotName] = { temp: tempToSave, humid: humidToSave, timestamp: new Date().toLocaleTimeString() };
+            
+            localStorage.setItem(todayKey, JSON.stringify(dayData));
+            
+            if(document.getElementById('view-history').classList.contains('hidden') === false) {
+                renderCalendar();
+                loadHistoryForDate(new Date());
+            }
+        }
+
+        // --- 6. CALENDAR & HISTORY UI ---
+        const calendarGrid = document.getElementById('calendar-grid');
+        const historyTable = document.getElementById('history-table-body');
+
+        function renderCalendar() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = now.getMonth();
+            
+            document.getElementById('current-month-display').innerText = now.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+            
+            calendarGrid.innerHTML = `
+                <div class="text-gray-400">อา</div><div class="text-gray-400">จ</div><div class="text-gray-400">อ</div>
+                <div class="text-gray-400">พ</div><div class="text-gray-400">พฤ</div><div class="text-gray-400">ศ</div><div class="text-gray-400">ส</div>
+            `;
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+            for (let i = 0; i < firstDay; i++) { calendarGrid.innerHTML += `<div></div>`; }
+
+            for (let i = 1; i <= daysInMonth; i++) {
+                const dateObj = new Date(year, month, i);
+                const key = getStorageKey(dateObj);
+                const hasData = localStorage.getItem(key) !== null;
+                const isToday = i === now.getDate();
+                
+                let classes = "p-2 cursor-pointer hover:bg-gray-100 rounded-full transition ";
+                if(isToday) classes += "border border-indigo-500 font-bold ";
+                if(hasData) classes += "has-data "; 
+                
+                const div = document.createElement('div');
+                div.className = classes;
+                div.innerText = i;
+                div.onclick = () => {
+                    document.querySelectorAll('#calendar-grid div').forEach(d => d.classList.remove('selected-date'));
+                    div.classList.add('selected-date');
+                    loadHistoryForDate(dateObj);
+                };
+
+                if(isToday && !document.querySelector('.selected-date')) {
+                     div.classList.add('selected-date');
+                     loadHistoryForDate(dateObj);
+                }
+                calendarGrid.appendChild(div);
+            }
+        }
+
+        function loadHistoryForDate(dateObj) {
+            const key = getStorageKey(dateObj);
+            const data = JSON.parse(localStorage.getItem(key));
+            const label = dateObj.toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
+            
+            document.getElementById('selected-date-label').innerText = `ข้อมูลวันที่ ${label}`;
+            historyTable.innerHTML = '';
+
+            if (!data) {
+                historyTable.innerHTML = `<tr><td colspan="3" class="p-4 text-center text-gray-400">ไม่พบข้อมูลที่บันทึกไว้</td></tr>`;
+                return;
+            }
+
+            Object.keys(data).sort().forEach(timeSlot => {
+                 const row = data[timeSlot];
+                 historyTable.innerHTML += `
+                    <tr class="hover:bg-gray-50">
+                        <td class="p-3 font-medium text-indigo-600">${timeSlot} น.</td>
+                        <td class="p-3">${row.temp} °C</td>
+                        <td class="p-3">${row.humid} %</td>
+                    </tr>
+                 `;
+            });
+        }
+
+        // --- 7. TAB SYSTEM ---
+        function switchTab(tab) {
+            const dash = document.getElementById('view-dashboard');
+            const hist = document.getElementById('view-history');
+            const btnDash = document.getElementById('btn-dashboard');
+            const btnHist = document.getElementById('btn-history');
+
+            if (tab === 'dashboard') {
+                dash.classList.remove('hidden');
+                hist.classList.add('hidden');
+                btnDash.classList.add('text-indigo-600'); btnDash.classList.remove('text-gray-400');
+                btnHist.classList.add('text-gray-400'); btnHist.classList.remove('text-indigo-600');
+            } else {
+                dash.classList.add('hidden');
+                hist.classList.remove('hidden');
+                btnDash.classList.add('text-gray-400'); btnDash.classList.remove('text-indigo-600');
+                btnHist.classList.add('text-indigo-600'); btnHist.classList.remove('text-gray-400');
+                renderCalendar(); 
+            }
+        }
+    </script>
+</body>
+</html>
